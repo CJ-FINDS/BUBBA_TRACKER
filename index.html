@@ -61,6 +61,20 @@ header{position:relative}
 .cst td,.cst td.v{text-align:center}
 .cst td.bad{background:var(--red);color:var(--redtext)}
 .bar button.ghostb{background:transparent;border:1px solid var(--edge)}
+tr.orange td{background:#f97316;color:#000}
+.tgt{display:block;margin:2px 0 0;font-size:11px;font-weight:600;letter-spacing:.04em;opacity:.65}
+.card{min-width:0}
+#kpi td,#kpi th{padding-left:8px;padding-right:8px}
+#kpi td:first-child,#kpi th:first-child{padding-left:12px}
+#kpi td.v{white-space:nowrap}
+.edit{max-width:100%}
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
+.qwrap{position:relative;display:inline-block;cursor:help;outline:none}
+.qtip{display:none;position:absolute;right:0;bottom:calc(100% + 10px);z-index:10;min-width:240px;background:#111;border:1px solid var(--edge);border-radius:12px;padding:8px;box-shadow:0 8px 24px rgba(0,0,0,.6);text-align:left}
+.qwrap:hover .qtip,.qwrap:focus .qtip,.qwrap:focus-within .qtip{display:block}
+.ql{display:flex;justify-content:space-between;gap:14px;padding:7px 10px;border-radius:8px;font-size:12px;font-weight:700;margin:3px 0;white-space:nowrap;color:#f3ecff}
+.ql.ok{background:#22c55e;color:#04210f}
+.ql.fail{background:var(--red);color:var(--redtext)}
 </style></head><body>
 <header><button class="switch left" id="toCsat">SWITCH CSAT VIEW</button><h1>PROGRESS STAT</h1><h2 class="agent" id="agent"></h2></header>
 <div class="grid">
@@ -88,7 +102,7 @@ header{position:relative}
 const g=id=>document.getElementById(id);
 const AGENT="JEDDAH MAE DESCARTIN";
 /* ================= TARGETS: edit values here ================= */
-const T={take:.36,csat:4.9,vrr:.94,p2p:.85,aht:920,xferMax:.12,xferSurveyMin:.55,acq:9};   // acq = $/call target
+const T={take:.36,csat:4.9,vrr:.95,vrrRed:.94,vrrOrg:.97,fcr:.87,p2p:.85,aht:960,xferMax:.12,xferSurveyMin:.55,acq:9,resQual:.83};
 /* ============================================================== */
 const HDR=["Agent Name","Voice Answered","Voice Answered AHT","Voice CSAT","Voice FCR","Voice Agent Resolution","Voice Answered Take Rate (calibrated)","Voice Answered Transfer to Survey % (calibrated)","Voice Handled Transfer % (calibrated)","Status - Pay to Performance","Voice Sentiment Trend Avg","Revenue - Bookings (Post Recoup)","Revenue - ACQ + CROSS (Post Recoup)","Revenue - REN (Post Recoup)"];
 const SAMPLE=["Jeddah Mae Descartin","198","1536","4.96","87.20%","92.30%","40.90%","61.10%","3.90%","88%","28.71","4739","2040","2700"];
@@ -101,21 +115,29 @@ const colIdx=n=>(data[0]||[]).findIndex(h=>norm(h)===norm(n));
 const getRow=()=>{const i=colIdx("Agent Name");return i<0?null:data.slice(1).find(r=>norm(r[i])===norm(AGENT))};
 function num(n){const r=getRow(),i=colIdx(n);if(!r||i<0)return NaN;const s=String(r[i]==null?"":r[i]).trim();if(!s)return NaN;let v=parseFloat(s.replace(/[$,%\s]/g,""));if(isNaN(v))return NaN;if(PCT.includes(norm(n))&&(s.includes("%")||v>1))v/=100;return v}
 const ok=v=>!isNaN(v);
-const P=v=>ok(v)?(v*100).toFixed(1)+"%":"—";
+const P=v=>ok(v)?(v*100).toFixed(2)+"%":"—";
 const N=(v,d=0)=>ok(v)?v.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
 const $=v=>ok(v)?"$"+N(v,2):"—";
 const tier=(v,list,dir,last)=>{if(!ok(v))return NaN;for(const[t,s]of list){if(dir>0?v>=t:v<=t)return s}return last};
 const sc={
-aht:v=>tier(v,[[920,1],[930,.9],[939,.8],[949,.7],[959,.6]],-1,.5),
+aht:v=>tier(v,[[960,1],[969,.9],[979,.8],[989,.7],[999,.6]],-1,.5),
 csat:v=>tier(v,[[4.96,1.1],[4.93,1],[4.89,.9],[4.85,.8]],1,.5),
-res:v=>tier(v,[[.97,1.1],[.94,1],[.92,.9],[.9,.8],[.871,.7]],1,.5),
 trf:v=>tier(v,[[.12,1.1],[.129,1],[.139,.9],[.145,.8],[.149,.7]],-1,.5),
 pay:v=>tier(v,[[.87,1.1],[.83,1],[.8,.9],[.77,.8],[.75,.7],[.73,.6]],1,.5)};
-// Uniform red rule: strictly below target (or above, for AHT and transfers)
+const vrrScore=v=>!ok(v)?NaN:v>=.97?1.1:v>=.95?1:v>=.93?.9:v>=.91?.8:v>=.89?.7:v>=.75?.6:.5;
+const absScore=n=>n===0?1:n===1?.75:n===2?.5:0;
+const lateScore=n=>n===0?1:n===1?.75:n===2?.5:.25;
 const below=(v,t)=>ok(v)&&v<t?"miss":"";
 const above=(v,t)=>ok(v)&&v>t?"miss":"";
+const vrrC=v=>!ok(v)?"":v<T.vrrRed?"miss":v<T.vrrOrg?"orange":"";
+const pcC=v=>!ok(v)?"":v<T.acq-.5?"miss":v<T.acq?"orange":"";
+const p2pC=v=>ok(v)&&v<T.p2p?"miss":"";
+const xfC=v=>ok(v)&&v<T.xferSurveyMin?"red":"";
+const PT=v=>+(v*100).toFixed(2)+"%";
+const TG=(label,t)=>`${label}<span class="tgt">Target ${t}</span>`;
 const row3=(a,b,c,m)=>`<tr${m?' class="'+m+'"':''}><td>${a}</td><td class="v">${b}</td>${c===undefined?"":`<td class="v">${c}</td>`}</tr>`;
-const badge=q=>q===null?"—":`<span class="${q?"yes":"no"}">${q?"YES":"NO"}</span>`;
+const qline=(label,actual,need,pass)=>`<span class="ql ${pass?"ok":"fail"}"><span>${label}</span><span>${actual} (${need})</span></span>`;
+const badge=(q,det)=>q===null?"—":`<span class="qwrap" tabindex="0"><span class="${q?"yes":"no"}">${q?"YES":"NO"}</span>${det?`<span class="qtip">${det.join("")}</span>`:""}</span>`;
 const kpiAmt=p=>p>=.95?5250:p>=.9?5000:p>=.87?4500:p>=.85?2500:p>=.8?1975:0;
 const raw={};   // text typed in a day field, kept while it is being edited so "21." and empty fields survive a redraw
 const inp=(id,v)=>`<input class="edit" type="text" inputmode="decimal" id="${id}" value="${raw[id]!==undefined?raw[id]:v}">`;
@@ -124,30 +146,30 @@ g("agent").textContent=AGENT;
 const xf=num("Voice Handled Transfer % (calibrated)");
 const ans=num("Voice Answered"),aht=num("Voice Answered AHT"),csat=num("Voice CSAT"),fcr=num("Voice FCR"),res=num("Voice Agent Resolution"),take=num("Voice Answered Take Rate (calibrated)"),trf=num("Voice Answered Transfer to Survey % (calibrated)"),pay=num("Status - Pay to Performance"),book=num("Revenue - Bookings (Post Recoup)"),acq=num("Revenue - ACQ + CROSS (Post Recoup)"),ren=num("Revenue - REN (Post Recoup)");
 g("mtd").innerHTML="<thead><tr><th>METRIC</th><th style='text-align:right'>SCORE</th></tr></thead><tbody>"+
-row3("CALLS",N(ans))+row3("AHT",N(aht),undefined,above(aht,T.aht))+row3("CSAT",N(csat,2),undefined,below(csat,T.csat))+row3("VRR",P(res),undefined,below(res,T.vrr))+row3("FCR",P(fcr),undefined,below(fcr,.87))+row3("TAKE RATE",P(take),undefined,below(take,T.take))+row3("XFER TO SURVEY",P(trf),undefined,below(trf,T.xferSurveyMin))+row3("TRANSFERS%",P(xf),undefined,above(xf,T.xferMax))+row3("P2P",P(pay),undefined,below(pay,T.p2p))+"</tbody>";
+row3("CALLS",N(ans))+row3(TG("AHT","≤ "+N(T.aht)),N(aht),undefined,above(aht,T.aht))+row3(TG("CSAT","≥ "+N(T.csat,2)),N(csat,2),undefined,below(csat,T.csat))+row3(TG("VRR","≥ "+PT(T.vrr)),P(res),undefined,vrrC(res))+row3(TG("FCR","≥ "+PT(T.fcr)),P(fcr),undefined,below(fcr,T.fcr))+row3(TG("TAKE RATE","≥ "+PT(T.take)),P(take),undefined,below(take,T.take))+row3(TG("XFER TO SURVEY","≥ "+PT(T.xferSurveyMin)),P(trf),undefined,xfC(trf))+row3(TG("TRANSFERS%","≤ "+PT(T.xferMax)),P(xf),undefined,above(xf,T.xferMax))+row3(TG("P2P","≥ "+PT(T.p2p)),P(pay),undefined,p2pC(pay))+"</tbody>";
 const tot=ok(acq)&&ok(ren)?acq+ren:NaN,pc=ok(acq)&&ok(ans)&&ans?acq/ans:NaN;
 const miss=ok(pc)?(pc<T.acq?T.acq*ans-acq:0):NaN;
 let inc=NaN;if(ok(book)){inc=0;const K=[500,1000,2000,3000,3500,4000,4500,5000,5500,6000,6500,7000],V=[1750,3250,4750,5000,5100,5250,5750,6250,6500,7000,7500,8000];K.forEach((k,i)=>{if(book>=k)inc=V[i]})}
 const kick=ok(book)?Math.round(Math.max(book-7000,0)*0.035*60.59*100)/100:NaN;
-const q1=ok(take)&&ok(csat)&&ok(pc)?(take>=T.take&&csat>=T.csat&&pc>=T.acq):null;
+const q1=ok(take)&&ok(res)&&ok(pc)?(take>=T.take&&res>=T.resQual&&pc>=T.acq):null;
+const d1=[qline("Take rate",P(take),"min "+P(T.take),take>=T.take),qline("Resolution",P(res),"min "+P(T.resQual),res>=T.resQual),qline("$/call",$(pc),"min "+$(T.acq),pc>=T.acq)];
 g("sales").innerHTML="<thead><tr><th>METRIC</th><th style='text-align:right'>VALUE</th></tr></thead><tbody>"+
 row3("ACQ",$(acq))+row3("RENEWAL",$(ren))+row3("TOTAL",$(tot))+
-row3("$/CALL",$(pc),undefined,below(pc,T.acq))+row3("Missing ACQ (target $"+T.acq+"/call)",$(miss),undefined,below(pc,T.acq))+row3("INCENTIVES",$(inc))+row3("KICKER",$(kick))+row3("QUALIFIED?",badge(q1))+"</tbody>";
-const s=[sc.aht(aht),sc.csat(csat),sc.res(res),sc.trf(xf),sc.pay(pay)];
-const abn=n=>n===0?1:n===1?.75:n===2?.5:0;
-const pcnt=s.every(ok)?s[1]*.2+s[0]*.25+s[2]*.25+s[4]*.15+s[3]*.05+abn(days.a)*.05+abn(days.l)*.05:NaN;
-const mult=days.s?Math.min(1,days.w/days.s):NaN;   // capped at 100%
+row3(TG("$/CALL","≥ "+$(T.acq)),$(pc),undefined,pcC(pc))+row3("Missing ACQ (target $"+T.acq.toFixed(2)+"/call)",$(miss),undefined,below(pc,T.acq))+row3("INCENTIVES",$(inc))+row3("KICKER",$(kick))+row3("QUALIFIED?",badge(q1,d1))+"</tbody>";
+const s=[sc.aht(aht),sc.csat(csat),vrrScore(res),sc.trf(xf),sc.pay(pay)];
+const pcnt=s.every(ok)?s[1]*.15+s[0]*.25+s[2]*.30+s[4]*.15+s[3]*.05+absScore(days.a)*.05+lateScore(days.l)*.05:NaN;
+const mult=days.s?Math.min(1,days.w/days.s):NaN;
 const pr=Math.round(pcnt*1e6)/1e6;
 const initial=ok(pr)?kpiAmt(pr):NaN;
-const q2=ok(pr)?initial>0:null;   // KPI qualified = reaches the lowest payout band
+const q2=ok(take)&&ok(res)?(take>=T.take&&res>=T.resQual):null;
+const d2=[qline("Take rate",P(take),"min "+P(T.take),take>=T.take),qline("Resolution",P(res),"min "+P(T.resQual),res>=T.resQual)];
 const sp=v=>ok(v)?(v*100).toFixed(2)+"%":"—";
-const ab=n=>sp(abn(n));
 g("kpi").innerHTML="<thead><tr><th>METRIC</th><th style='text-align:right'>ACTUAL</th><th style='text-align:right'>SCORE</th></tr></thead><tbody>"+
-`<tr><td>Days Worked</td><td class="v" colspan="2">${inp("dw",days.w)}</td></tr>`+
+`<tr><td>Days Worked<span class="tgt">(unofficial)</span></td><td class="v" colspan="2">${inp("dw",days.w)}</td></tr>`+
 `<tr><td>Days Scheduled</td><td class="v" colspan="2">${inp("ds",days.s)}</td></tr>`+
-row3("AHT",N(aht),sp(s[0]),above(aht,T.aht))+row3("CSAT",N(csat,2),sp(s[1]),below(csat,T.csat))+row3("VRR",P(res),sp(s[2]),below(res,T.vrr))+row3("TRANSFER%",P(xf),sp(s[3]),above(xf,T.xferMax))+row3("P2P",P(pay),sp(s[4]),below(pay,T.p2p))+
-`<tr><td>ABSENCE</td><td class="v">${inp("da",days.a)}</td><td class="v">${ab(days.a)}</td></tr>`+`<tr><td>LATE</td><td class="v">${inp("dl",days.l)}</td><td class="v">${ab(days.l)}</td></tr>`+
-row3("MULTIPLIER","",sp(mult))+row3("PERCENTAGE","",sp(pcnt))+row3("INITIAL KPI","",$(initial))+row3("FINAL KPI","",$(ok(initial)&&ok(mult)?mult*initial:NaN))+row3("QUALIFIED?","",badge(q2))+"</tbody>";
+row3(TG("TAKE RATE","≥ "+PT(T.take)),P(take),"",below(take,T.take))+row3(TG("AHT","≤ "+N(T.aht)),N(aht),sp(s[0]),above(aht,T.aht))+row3(TG("CSAT","≥ "+N(T.csat,2)),N(csat,2),sp(s[1]),below(csat,T.csat))+row3(TG("VRR","≥ "+PT(T.vrr)),P(res),sp(s[2]),vrrC(res))+row3(TG("TRANSFER%","≤ "+PT(T.xferMax)),P(xf),sp(s[3]),above(xf,T.xferMax))+row3(TG("P2P","≥ "+PT(T.p2p)),P(pay),sp(s[4]),p2pC(pay))+
+`<tr><td>${TG("ABSENCE","0")}</td><td class="v">${inp("da",days.a)}</td><td class="v">${sp(absScore(days.a))}</td></tr><tr><td>${TG("LATE","0")}</td><td class="v">${inp("dl",days.l)}</td><td class="v">${sp(lateScore(days.l))}</td></tr>`+
+row3("MULTIPLIER","",sp(mult))+row3("PERCENTAGE","",sp(pcnt))+row3("INITIAL KPI","",$(initial))+row3("FINAL KPI","",$(ok(initial)&&ok(mult)?mult*initial:NaN))+row3("QUALIFIED?","",badge(q2,d2))+"</tbody>";
 [["dw","w",v=>Math.max(0,parseFloat(v)||0)],["ds","s",v=>Math.max(0,parseFloat(v)||0)],["da","a",v=>Math.max(0,parseInt(v)||0)],["dl","l",v=>Math.max(0,parseInt(v)||0)]].forEach(([id,key,conv])=>{
  const el=g(id);
  el.oninput=()=>{const pos=el.selectionStart;raw[id]=el.value;days[key]=conv(el.value);save("d");render();const n=g(id);n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}};
@@ -186,7 +208,6 @@ for(let i=0;i<t.length;i++){const ch=t[i];
  else f+=ch}
 if(f!==""||row.length){row.push(f);rows.push(row)}
 return rows}
-/* Paste reader: uses the clipboard's HTML table when present (like Excel does, keeps empty cells), else tab text, else one-cell-per-line text */
 const SURVEY_HEAD=["Agent Name","Reports to","Case ID","Knowledgeable rating","Courteous rating","FCR value","CSAT value","Comments","Date"];
 function parseFlat(txt){
 const L=txt.replace(/\r/g,"").split("\n").map(x=>x.trim()).filter(x=>x!=="");
@@ -215,20 +236,18 @@ if(html&&/<t[dh][\s>]/i.test(html)){
 const txt=cd.getData("text");
 return txt.includes("\t")?parseTSV(txt):parseFlat(txt)}
 const download=(obj,name,msg)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:"application/json"}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);alert(name+" downloaded.\n\nUpload it to your GitHub repo (same folder as index.html) and replace the old "+name+". "+msg)};
-const isMe=s=>{const n=norm(s);return n.includes("jeddah")&&n.includes("descartin")};   // survey usernames like jeddah.descartin
+const isMe=s=>{const n=norm(s);return n.includes("jeddah")&&n.includes("descartin")};
 let xRows=30,xCols=40;
 const grow=(el,redraw,r,c)=>{const t=el.scrollTop,l=el.scrollLeft;xRows+=r;xCols+=c;redraw();el.scrollTop=t;el.scrollLeft=l};
 
 /* ---------- CSAT VIEW (single agent) ---------- */
-const CS={csat:T.csat,take:T.take,vrr:.94,fcr:.88};
+const CS={csat:T.csat,take:T.take,vrr:T.vrrRed,fcr:.88};
 const FCRN=["Yes. resolved in one interaction","Yes. but it took more than one interaction.","No. this is my first interaction and it is not resolved.","No. I have contacted you more than once and it is still not resolved."].map(norm);
 let cs={surveys:[],calls:[]},csLocalTs=0,csTab="surveys";
 try{const d=JSON.parse(localStorage.getItem("ps_cs")||"null");if(d){cs.surveys=d.surveys||[];cs.calls=d.calls||[];csLocalTs=+d.ts||0}}catch(e){}
 const csSave=()=>{csLocalTs=Date.now();try{localStorage.setItem("ps_cs",JSON.stringify({surveys:cs.surveys,calls:cs.calls,ts:csLocalTs}))}catch(e){}};
 function csRender(){
 g("csName").textContent=AGENT;
-// Each survey's CSAT = average of the Knowledge and Courtesy scores it has (a lone score counts as is);
-// the CSAT shown is the average of those per-survey values.
 let sumA=0,n=0,q1s=0,q1n=0,q2s=0,q2n=0,f=[0,0,0,0],seen=0;
 const hs=(cs.surveys[0]||[]).map(norm),ai=hs.indexOf("agentname"),ki=hs.indexOf("knowledgeablerating"),ci=hs.indexOf("courteousrating"),fi=hs.indexOf("fcrvalue");
 if(ai>=0)for(let r=1;r<cs.surveys.length;r++){const row=cs.surveys[r]||[];if(!isMe(row[ai]))continue;seen++;
@@ -237,12 +256,11 @@ if(ai>=0)for(let r=1;r<cs.surveys.length;r++){const row=cs.surveys[r]||[];if(!is
  if(hc){q2s+=c;q2n++}
  if(hk||hc){sumA+=hk&&hc?(k+c)/2:hk?k:c;n++}
  if(fi>=0){const j=FCRN.indexOf(norm(row[fi]));if(j>=0)f[j]++}}
-// Calls tab: Agent Name + Calls; if empty, falls back to Voice Answered from the main data sheet
 const hcs=(cs.calls[0]||[]).map(norm);let nc=hcs.indexOf("agentname");if(nc<0)nc=hcs.indexOf("name");if(nc<0)nc=0;
 let cc=-1;["calls","voiceanswered","numberofcalls"].some(k=>(cc=hcs.indexOf(k))>=0);if(cc<0)cc=1;
 let calls=NaN;cs.calls.forEach(row=>{if(!isMe((row||[])[nc]))return;const v=parseFloat(String(row[cc]==null?"":row[cc]).replace(/,/g,""));if(ok(v))calls=(ok(calls)?calls:0)+v});
 if(!ok(calls))calls=num("Voice Answered");
-const avg=(s,m)=>m?s/m:NaN,r2=v=>ok(v)?Math.round((v+1e-9)*100)/100:NaN;   // round half up (4.896 -> 4.90)
+const avg=(s,m)=>m?s/m:NaN,r2=v=>ok(v)?Math.round((v+1e-9)*100)/100:NaN;
 const a1=avg(q1s,q1n),a2=avg(q2s,q2n),csat=r2(avg(sumA,n)),take=ok(calls)&&calls>0?n/calls:NaN;
 const t=f[0]+f[1]+f[2]+f[3],fcr=t?f[0]/t:NaN,vrr=t?(f[0]+f[1])/t:NaN;
 const need=!t||fcr>=CS.fcr?"—":N(Math.ceil(Number(((CS.fcr*t-f[0])/(1-CS.fcr)).toFixed(9))));
