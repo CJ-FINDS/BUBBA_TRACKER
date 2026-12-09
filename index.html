@@ -224,7 +224,7 @@ while(i<L.length){
  let q1="",q2="",cs="";
  if(fi>=0){q1=before[0]||"";q2=before[1]||"";cs=after[0]||""}
  else if(before.length>=3){q1=before[0];q2=before[1];cs=before[2]}
- else{q1=before[0]||"";q2=before[1]||""}
+ else{q1=before[0]||"";q2=before[1]||""}const T={take:.36,csat:4.9,vrr:.95,vrrRed:.94,vrrOrg:.95,fcr:.87,p2p:.85,aht:960,xferMax:.12,xferSurveyMin:.55,acq:9,resQual:.83};
  const cm=mid.filter(x=>!isNum(x)&&!isFcr(x)).join(" ");
  out.push([agent,rep,cid,q1,q2,fcr,cs,cm,date]);i=j}
 return out}
